@@ -1,0 +1,763 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>CodexChat</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --void:#03040a;
+  --panel: rgba(255,255,255,0.045);
+  --panel-strong: rgba(255,255,255,0.085);
+  --border: rgba(255,255,255,0.09);
+  --text:#f3f4f8;
+  --text-dim:#8b8fa8;
+  --text-faint:#565b73;
+  --violet:#7b6cff;
+  --violet-2:#5a4fe0;
+  --cyan:#4fe3d0;
+  --gold:#ffb870;
+  --mine:#0b6e59;
+  --mine-2:#005c4b;
+  --font-body:'Inter', sans-serif;
+  --font-mono:'JetBrains Mono', monospace;
+  --ease-out: cubic-bezier(.16,1,.3,1);
+}
+*{margin:0;padding:0;box-sizing:border-box;}
+html,body{width:100%;height:100%;overflow:hidden;background:var(--void);}
+body{
+  font-family:var(--font-body);
+  color:var(--text);
+  -webkit-font-smoothing:antialiased;
+}
+::selection{background:var(--violet);color:#fff;}
+button{cursor:pointer;font-family:inherit;}
+input{font-family:inherit;}
+
+#bg-canvas{position:fixed;inset:0;z-index:0;display:block;}
+#grain{
+  position:fixed;inset:0;z-index:1;pointer-events:none;opacity:0.045;mix-blend-mode:overlay;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+#fallback-aurora{position:fixed;inset:-20% -10%;z-index:0;pointer-events:none;filter:blur(60px);opacity:0;transition:opacity .6s;overflow:hidden;}
+#fallback-aurora.show{opacity:0.5;}
+#fallback-aurora span{position:absolute;border-radius:50%;mix-blend-mode:screen;animation:auroraMove 22s ease-in-out infinite;}
+#fallback-aurora span:nth-child(1){width:46vw;height:46vw;left:-8%;top:0%;background:radial-gradient(circle,var(--violet),transparent 70%);}
+#fallback-aurora span:nth-child(2){width:38vw;height:38vw;right:-6%;top:10%;background:radial-gradient(circle,var(--cyan),transparent 70%);animation-delay:-7s;}
+#fallback-aurora span:nth-child(3){width:30vw;height:30vw;left:30%;bottom:-10%;background:radial-gradient(circle,var(--gold),transparent 70%);animation-delay:-14s;opacity:0.6;}
+@keyframes auroraMove{0%,100%{transform:translate(0,0) scale(1);}50%{transform:translate(4%,-6%) scale(1.12);}}
+
+#app{position:relative;z-index:2;width:100%;height:100vh;height:100dvh;display:flex;flex-direction:column;}
+
+/* ---------- shared screens (lock / setup / pick) ---------- */
+.screen{
+  width:100%;height:100%;display:flex;align-items:center;justify-content:center;
+  padding:24px;
+}
+.card{
+  width:100%;max-width:380px;border-radius:22px;padding:28px;
+  background:var(--panel-strong);border:1px solid var(--border);
+  backdrop-filter:blur(22px) saturate(150%);
+  box-shadow:0 30px 60px -20px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.08);
+  text-align:center;position:relative;
+}
+.card .icon-badge{
+  width:50px;height:50px;border-radius:50%;margin:0 auto 16px;
+  display:flex;align-items:center;justify-content:center;
+  background:linear-gradient(135deg,var(--violet),var(--cyan));
+}
+.card .icon-badge svg{width:20px;height:20px;stroke:#fff;}
+.card h1{font-size:20px;font-weight:700;margin-bottom:4px;letter-spacing:-0.01em;}
+.card p.sub{color:var(--text-dim);font-size:13.5px;margin-bottom:22px;line-height:1.5;}
+.field{
+  width:100%;padding:12px 14px;border-radius:12px;margin-bottom:14px;
+  background:rgba(255,255,255,0.06);border:1px solid var(--border);
+  color:var(--text);font-size:14px;outline:none;text-align:center;
+  transition:border-color .25s, background .25s;
+}
+.field:focus{border-color:var(--violet);background:rgba(255,255,255,0.09);}
+.field::placeholder{color:var(--text-faint);}
+.label{display:block;text-align:left;font-size:12px;color:var(--text-dim);margin-bottom:6px;}
+.btn-primary{
+  width:100%;padding:12px;border-radius:12px;border:none;color:#fff;font-weight:600;font-size:14.5px;
+  background:linear-gradient(135deg,var(--violet),var(--violet-2));
+  box-shadow:0 10px 30px -8px rgba(123,108,255,0.55);
+  transition:opacity .2s, transform .2s;
+}
+.btn-primary:disabled{opacity:0.35;cursor:not-allowed;box-shadow:none;}
+.btn-primary:not(:disabled):active{transform:scale(0.98);}
+.error-text{color:#ff8a80;font-size:12.5px;margin:-2px 0 14px;}
+.faint-note{color:var(--text-faint);font-size:13px;}
+.faint-note b{color:var(--text);font-weight:600;}
+.identity-btn{
+  width:100%;padding:14px;border-radius:12px;margin-bottom:10px;border:1px solid var(--border);
+  background:rgba(255,255,255,0.06);color:var(--text);font-weight:600;font-size:14.5px;
+  transition:background .2s, border-color .2s;
+}
+.identity-btn:hover{background:rgba(255,255,255,0.1);border-color:var(--violet);}
+.link-btn{background:none;border:none;color:var(--text-dim);font-size:12.5px;text-decoration:underline;margin-top:14px;}
+.close-x{position:absolute;top:14px;right:14px;background:none;border:none;color:var(--text-dim);}
+.close-x svg{width:16px;height:16px;}
+
+@keyframes shake{0%,100%{transform:translateX(0);}20%{transform:translateX(-6px);}40%{transform:translateX(6px);}60%{transform:translateX(-4px);}80%{transform:translateX(4px);}}
+.shake{animation:shake 0.4s ease;}
+.spin{animation:spin 0.9s linear infinite;}
+@keyframes spin{to{transform:rotate(360deg);}}
+
+/* ---------- chat layout ---------- */
+#chat-screen{display:none;flex-direction:column;height:100%;}
+.chat-header{
+  display:flex;align-items:center;gap:12px;padding:14px 16px;
+  background:rgba(10,12,20,0.55);backdrop-filter:blur(18px) saturate(140%);
+  border-bottom:1px solid var(--border);position:relative;z-index:10;
+}
+.chat-header svg.back{width:20px;height:20px;stroke:var(--text-dim);flex-shrink:0;}
+.avatar{
+  width:40px;height:40px;border-radius:50%;flex-shrink:0;
+  background:linear-gradient(135deg,var(--violet),var(--cyan));
+  display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:15px;
+}
+.header-info{flex:1;min-width:0;}
+.header-info .name{font-size:14.5px;font-weight:600;line-height:1.25;}
+.header-info .status{font-size:12px;color:var(--text-dim);}
+.menu-btn{background:none;border:none;padding:6px;color:var(--text-dim);}
+.menu-btn svg{width:20px;height:20px;}
+.dropdown{
+  position:absolute;right:12px;top:58px;width:170px;border-radius:12px;overflow:hidden;
+  background:rgba(20,22,32,0.92);backdrop-filter:blur(20px);border:1px solid var(--border);
+  box-shadow:0 20px 40px -10px rgba(0,0,0,0.6);z-index:20;
+}
+.dropdown button{
+  display:block;width:100%;text-align:left;padding:12px 16px;background:none;border:none;
+  color:var(--text);font-size:13.5px;
+}
+.dropdown button:hover{background:rgba(255,255,255,0.06);}
+
+.messages{flex:1;overflow-y:auto;padding:18px 14px;position:relative;}
+.messages::-webkit-scrollbar{width:6px;}
+.messages::-webkit-scrollbar-thumb{background:rgba(255,255,255,0.12);border-radius:3px;}
+.empty-state{text-align:center;color:var(--text-faint);font-size:13.5px;margin-top:40px;}
+.date-chip-wrap{display:flex;justify-content:center;margin:14px 0;}
+.date-chip{
+  font-size:11.5px;color:var(--text-dim);background:rgba(255,255,255,0.06);
+  padding:4px 12px;border-radius:100px;border:1px solid var(--border);
+}
+.msg-row{display:flex;margin-bottom:6px;}
+.msg-row.mine{justify-content:flex-end;}
+.msg-row.theirs{justify-content:flex-start;}
+.bubble{
+  max-width:75%;padding:9px 12px;border-radius:14px;font-size:14px;line-height:1.5;
+  display:flex;align-items:flex-end;gap:8px;word-break:break-word;
+  border:1px solid rgba(255,255,255,0.06);
+}
+.bubble.mine{
+  background:linear-gradient(135deg,var(--mine),var(--mine-2));
+  border-top-right-radius:4px;
+}
+.bubble.theirs{
+  background:rgba(255,255,255,0.07);backdrop-filter:blur(6px);
+  border-top-left-radius:4px;
+}
+.bubble .meta{font-size:11px;color:rgba(255,255,255,0.65);display:flex;align-items:center;gap:4px;flex-shrink:0;white-space:nowrap;}
+.bubble .meta svg.tick{width:13px;height:13px;}
+.bubble .meta svg.tick-sent{stroke:rgba(255,255,255,0.6);}
+.bubble .meta svg.tick-read{stroke:#53bdeb;}
+
+.composer{
+  display:flex;align-items:center;gap:10px;padding:12px 14px;
+  background:rgba(10,12,20,0.55);backdrop-filter:blur(18px) saturate(140%);
+  border-top:1px solid var(--border);position:relative;z-index:10;
+}
+.composer svg.icon{width:22px;height:22px;stroke:var(--text-dim);flex-shrink:0;}
+.composer input{
+  flex:1;padding:10px 16px;border-radius:100px;border:1px solid var(--border);
+  background:rgba(255,255,255,0.06);color:var(--text);font-size:14px;outline:none;
+}
+.composer input:focus{border-color:var(--violet);}
+.send-btn{
+  width:38px;height:38px;border-radius:50%;border:none;flex-shrink:0;
+  background:linear-gradient(135deg,var(--violet),var(--cyan));
+  display:flex;align-items:center;justify-content:center;
+}
+.send-btn svg{width:16px;height:16px;stroke:#fff;}
+.hidden{display:none !important;}
+
+@media (prefers-reduced-motion: reduce){
+  *{animation-duration:0.001ms !important;animation-iteration-count:1 !important;transition-duration:0.001ms !important;}
+}
+</style>
+</head>
+<body>
+
+<canvas id="bg-canvas"></canvas>
+<div id="fallback-aurora"><span></span><span></span><span></span></div>
+<div id="grain"></div>
+
+<div id="app">
+
+  <!-- LOADING -->
+  <div id="screen-checking" class="screen">
+    <svg class="spin" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#8b8fa8" stroke-width="2"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg>
+  </div>
+
+  <!-- LOCK SCREEN -->
+  <div id="screen-lock" class="screen hidden">
+    <div class="card" id="lock-card">
+      <div class="icon-badge">
+        <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+      </div>
+      <h1>Locked</h1>
+      <p class="sub">Enter the access key to open the chat.</p>
+
+      <div id="lock-form">
+        <input id="key-input" class="field" type="password" placeholder="Access key" autocomplete="off">
+        <div id="key-error" class="error-text hidden"></div>
+        <button id="unlock-btn" class="btn-primary" disabled>Unlock</button>
+        <p class="faint-note" style="margin-top:14px;">
+          Need the key? Contact <a href="https://www.instagram.com/fazal.893?igsh=MTIxaHhiOGhlOHR6Mw==" target="_blank" rel="noopener" style="color:var(--cyan);text-decoration:underline;">@fazal.893</a> on Instagram.
+        </p>
+      </div>
+
+      <div id="lock-countdown" class="faint-note hidden">
+        Too many incorrect attempts. Try again in <b><span id="countdown-num">60</span>s</b>.
+      </div>
+    </div>
+  </div>
+
+  <!-- SETUP SCREEN -->
+  <div id="screen-setup" class="screen hidden">
+    <div class="card">
+      <button id="setup-close" class="close-x hidden">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+      <h1>Set up your chat</h1>
+      <p class="sub">Enter both names — this only needs to be set once.</p>
+      <label class="label">Name 1</label>
+      <input id="name-a" class="field" placeholder="e.g. Fazal">
+      <label class="label">Name 2</label>
+      <input id="name-b" class="field" placeholder="e.g. Riya">
+      <button id="save-config-btn" class="btn-primary" disabled style="margin-top:4px;">Continue</button>
+    </div>
+  </div>
+
+  <!-- IDENTITY PICK SCREEN -->
+  <div id="screen-pick" class="screen hidden">
+    <div class="card">
+      <h1>Who are you?</h1>
+      <p class="sub">Choose your name</p>
+      <button id="pick-a" class="identity-btn"></button>
+      <button id="pick-b" class="identity-btn"></button>
+      <button id="rename-link" class="link-btn">Change names</button>
+    </div>
+  </div>
+
+  <!-- CHAT SCREEN -->
+  <div id="chat-screen">
+    <div class="chat-header">
+      <svg class="back" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+      <div class="avatar" id="other-avatar"></div>
+      <div class="header-info">
+        <div class="name" id="other-name"></div>
+        <div class="status">online</div>
+      </div>
+      <button class="menu-btn" id="menu-btn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="12" cy="19" r="1.5"/></svg>
+      </button>
+      <div class="dropdown hidden" id="dropdown">
+        <button id="switch-user-btn">Switch user</button>
+        <button id="rename-btn">Rename</button>
+      </div>
+    </div>
+
+    <div class="messages" id="messages">
+      <div class="empty-state" id="empty-state">No messages yet. Send the first one 👋</div>
+    </div>
+
+    <div class="composer">
+      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9" y2="9"/><line x1="15" y1="9" x2="15" y2="9"/></svg>
+      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+      <input id="msg-input" placeholder="Message" autocomplete="off">
+      <button class="send-btn" id="send-btn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+      </button>
+    </div>
+  </div>
+
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+/* ======================================================================
+   BACKGROUND — same engine as CodeX OS: particle field + noise-shader orb
+   Falls back to an aurora-blob gradient if Three.js/WebGL is unavailable.
+   ====================================================================== */
+(function(){
+  "use strict";
+  try{
+    if(typeof THREE === 'undefined') throw new Error('no three');
+    var canvas = document.getElementById('bg-canvas');
+    var renderer = new THREE.WebGLRenderer({canvas:canvas, antialias:true, alpha:true});
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+
+    var scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2(0x03040a, 0.045);
+
+    var camera = new THREE.PerspectiveCamera(50, window.innerWidth/window.innerHeight, 0.1, 100);
+    camera.position.set(0, 0, 6);
+
+    var isMobile = window.innerWidth < 768;
+    var count = isMobile ? 600 : 1700;
+    var positions = new Float32Array(count*3);
+    var colors = new Float32Array(count*3);
+    var colA = new THREE.Color('#7b6cff');
+    var colB = new THREE.Color('#4fe3d0');
+    for(var i=0;i<count;i++){
+      var radius = 4 + Math.random()*9;
+      var theta = Math.random()*Math.PI*2;
+      var phi = Math.acos((Math.random()*2)-1);
+      positions[i*3] = radius * Math.sin(phi) * Math.cos(theta);
+      positions[i*3+1] = radius * Math.sin(phi) * Math.sin(theta) * 0.6;
+      positions[i*3+2] = radius * Math.cos(phi) - 4;
+      var mixed = colA.clone().lerp(colB, Math.random());
+      colors[i*3]=mixed.r; colors[i*3+1]=mixed.g; colors[i*3+2]=mixed.b;
+    }
+    var pGeo = new THREE.BufferGeometry();
+    pGeo.setAttribute('position', new THREE.BufferAttribute(positions,3));
+    pGeo.setAttribute('color', new THREE.BufferAttribute(colors,3));
+    var pMat = new THREE.PointsMaterial({size:0.05, transparent:true, opacity:0.8, vertexColors:true, blending:THREE.AdditiveBlending, depthWrite:false, sizeAttenuation:true});
+    var particles = new THREE.Points(pGeo, pMat);
+    scene.add(particles);
+
+    var noiseGLSL = "vec3 mod289(vec3 x){return x - floor(x*(1.0/289.0))*289.0;} vec4 mod289(vec4 x){return x - floor(x*(1.0/289.0))*289.0;} vec4 permute(vec4 x){return mod289(((x*34.0)+1.0)*x);} vec4 taylorInvSqrt(vec4 r){return 1.79284291400159 - 0.85373472095314*r;} float snoise(vec3 v){ const vec2 C = vec2(1.0/6.0,1.0/3.0); const vec4 D = vec4(0.0,0.5,1.0,2.0); vec3 i = floor(v+dot(v,C.yyy)); vec3 x0 = v - i + dot(i,C.xxx); vec3 g = step(x0.yzx, x0.xyz); vec3 l = 1.0-g; vec3 i1 = min(g.xyz, l.zxy); vec3 i2 = max(g.xyz, l.zxy); vec3 x1 = x0 - i1 + C.xxx; vec3 x2 = x0 - i2 + C.yyy; vec3 x3 = x0 - D.yyy; i = mod289(i); vec4 p = permute(permute(permute(i.z+vec4(0.0,i1.z,i2.z,1.0))+i.y+vec4(0.0,i1.y,i2.y,1.0))+i.x+vec4(0.0,i1.x,i2.x,1.0)); float n_=0.142857142857; vec3 ns = n_*D.wyz - D.xzx; vec4 j = p - 49.0*floor(p*ns.z*ns.z); vec4 x_ = floor(j*ns.z); vec4 y_ = floor(j-7.0*x_); vec4 x = x_*ns.x+ns.yyyy; vec4 y = y_*ns.x+ns.yyyy; vec4 h = 1.0-abs(x)-abs(y); vec4 b0 = vec4(x.xy,y.xy); vec4 b1 = vec4(x.zw,y.zw); vec4 s0 = floor(b0)*2.0+1.0; vec4 s1 = floor(b1)*2.0+1.0; vec4 sh = -step(h, vec4(0.0)); vec4 a0 = b0.xzyw + s0.xzyw*sh.xxyy; vec4 a1 = b1.xzyw + s1.xzyw*sh.zzww; vec3 p0 = vec3(a0.xy,h.x); vec3 p1 = vec3(a0.zw,h.y); vec3 p2 = vec3(a1.xy,h.z); vec3 p3 = vec3(a1.zw,h.w); vec4 norm = taylorInvSqrt(vec4(dot(p0,p0),dot(p1,p1),dot(p2,p2),dot(p3,p3))); p0*=norm.x;p1*=norm.y;p2*=norm.z;p3*=norm.w; vec4 m = max(0.6-vec4(dot(x0,x0),dot(x1,x1),dot(x2,x2),dot(x3,x3)),0.0); m=m*m; return 42.0*dot(m*m, vec4(dot(p0,x0),dot(p1,x1),dot(p2,x2),dot(p3,x3))); }";
+    var vertexShader = noiseGLSL + "\nuniform float uTime; uniform float uIntensity; varying vec3 vNormal; varying vec3 vPos; void main(){ vPos = position; float n = snoise(position*1.6 + uTime*0.18); float disp = n*(0.16 + uIntensity*0.4); vec3 newPos = position + normal*disp; vNormal = normalize(normalMatrix*(normal + n*0.4)); gl_Position = projectionMatrix*modelViewMatrix*vec4(newPos,1.0); }";
+    var fragmentShader = "uniform vec3 uColorA; uniform vec3 uColorB; uniform vec3 uLightDir; varying vec3 vNormal; varying vec3 vPos; void main(){ vec3 viewDir = normalize(cameraPosition - vPos); float fresnel = pow(1.0 - max(dot(viewDir, vNormal), 0.0), 2.4); float diff = max(dot(normalize(vNormal), normalize(uLightDir)), 0.0); vec3 base = mix(uColorA, uColorB, vNormal.y*0.5+0.5); vec3 color = base*(0.22+diff*0.65) + fresnel*vec3(1.0)*0.85; gl_FragColor = vec4(color, 0.82 + fresnel*0.18); }";
+
+    var orbGeo = new THREE.IcosahedronGeometry(1.5, 4);
+    var orbMat = new THREE.ShaderMaterial({
+      uniforms:{
+        uTime:{value:0},
+        uIntensity:{value:0.25},
+        uColorA:{value:new THREE.Color('#5a4fe0')},
+        uColorB:{value:new THREE.Color('#4fe3d0')},
+        uLightDir:{value:new THREE.Vector3(0.5,0.8,0.6)}
+      },
+      vertexShader: vertexShader,
+      fragmentShader: fragmentShader,
+      transparent:true
+    });
+    var orb = new THREE.Mesh(orbGeo, orbMat);
+    orb.position.set(1.6, 0.2, -2.5);
+    orb.scale.setScalar(isMobile ? 0.8 : 1.05);
+    scene.add(orb);
+
+    var mouseN = {x:0,y:0};
+    window.addEventListener('mousemove', function(e){
+      mouseN.x = (e.clientX/window.innerWidth)*2 - 1;
+      mouseN.y = (e.clientY/window.innerHeight)*2 - 1;
+    });
+    window.addEventListener('resize', function(){
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      camera.aspect = window.innerWidth/window.innerHeight;
+      camera.updateProjectionMatrix();
+    });
+
+    var clock = new THREE.Clock();
+    var camCurrent = {x:0,y:0,z:6};
+    function animate(){
+      requestAnimationFrame(animate);
+      var t = clock.getElapsedTime();
+      orbMat.uniforms.uTime.value = t;
+      orbMat.uniforms.uLightDir.value.set(0.5 + mouseN.x*0.4, 0.8 - mouseN.y*0.3, 0.6);
+      particles.rotation.y += 0.0006;
+      particles.rotation.x += 0.00015;
+      orb.rotation.y += 0.0012;
+      orb.rotation.x += 0.0005;
+      camCurrent.x += ((mouseN.x*0.5) - camCurrent.x) * 0.04;
+      camCurrent.y += ((-mouseN.y*0.3) - camCurrent.y) * 0.04;
+      camera.position.x = camCurrent.x;
+      camera.position.y = camCurrent.y;
+      camera.lookAt(0,0,0);
+      renderer.render(scene, camera);
+    }
+    animate();
+  } catch(err){
+    document.getElementById('fallback-aurora').classList.add('show');
+  }
+})();
+
+/* ======================================================================
+   CHAT APP LOGIC
+   ====================================================================== */
+(function(){
+  "use strict";
+
+  var STORAGE_KEY = 'codexchat-messages-v1';
+  var CONFIG_KEY = 'codexchat-config-v1';
+  var ACCESS_KEY = 'CODEX-7421';            // <-- change this to whatever passcode you want
+  var UNLOCK_FLAG_KEY = 'codexchat-unlocked-v1'; // per-device, not shared
+  var LOCKOUT_KEY = 'codexchat-lockout-v1';      // per-device, not shared
+  var MAX_ATTEMPTS = 3;
+  var LOCKOUT_MS = 60 * 1000;
+  var POLL_MS = 2500;
+
+  var state = {
+    config: null,
+    me: null,
+    messages: [],
+    attemptsLeft: MAX_ATTEMPTS,
+    lockedUntil: null,
+    pollId: null,
+    countdownId: null
+  };
+
+  var screens = {
+    checking: document.getElementById('screen-checking'),
+    lock: document.getElementById('screen-lock'),
+    setup: document.getElementById('screen-setup'),
+    pick: document.getElementById('screen-pick'),
+    chat: document.getElementById('chat-screen')
+  };
+
+  function showOnly(name){
+    Object.keys(screens).forEach(function(k){
+      var el = screens[k];
+      if(k === 'chat'){
+        el.style.display = (k === name) ? 'flex' : 'none';
+      } else {
+        if(k === name) el.classList.remove('hidden');
+        else el.classList.add('hidden');
+      }
+    });
+  }
+
+  async function storageGet(key, shared){
+    try{
+      var res = await window.storage.get(key, shared);
+      return res && res.value !== undefined ? res.value : null;
+    } catch(e){ return null; }
+  }
+  async function storageSet(key, value, shared){
+    try{ await window.storage.set(key, value, shared); } catch(e){}
+  }
+  async function storageDelete(key, shared){
+    try{ await window.storage.delete(key, shared); } catch(e){}
+  }
+
+  /* ---------------- LOCK SCREEN ---------------- */
+  var keyInput = document.getElementById('key-input');
+  var unlockBtn = document.getElementById('unlock-btn');
+  var keyError = document.getElementById('key-error');
+  var lockForm = document.getElementById('lock-form');
+  var lockCountdown = document.getElementById('lock-countdown');
+  var countdownNum = document.getElementById('countdown-num');
+  var lockCard = document.getElementById('lock-card');
+
+  keyInput.addEventListener('input', function(){
+    unlockBtn.disabled = keyInput.value.trim().length === 0;
+  });
+  keyInput.addEventListener('keydown', function(e){
+    if(e.key === 'Enter'){ e.preventDefault(); attemptUnlock(); }
+  });
+  unlockBtn.addEventListener('click', attemptUnlock);
+
+  function startLockoutCountdown(){
+    lockForm.classList.add('hidden');
+    lockCountdown.classList.remove('hidden');
+    if(state.countdownId) clearInterval(state.countdownId);
+    function tick(){
+      var remaining = Math.max(0, Math.ceil((state.lockedUntil - Date.now())/1000));
+      countdownNum.textContent = remaining;
+      if(remaining <= 0){
+        clearInterval(state.countdownId);
+        state.lockedUntil = null;
+        state.attemptsLeft = MAX_ATTEMPTS;
+        storageDelete(LOCKOUT_KEY, false);
+        lockForm.classList.remove('hidden');
+        lockCountdown.classList.add('hidden');
+        keyError.classList.add('hidden');
+      }
+    }
+    tick();
+    state.countdownId = setInterval(tick, 1000);
+  }
+
+  async function attemptUnlock(){
+    if(state.lockedUntil) return;
+    var trimmed = keyInput.value.trim();
+    if(trimmed === ACCESS_KEY){
+      keyError.classList.add('hidden');
+      await storageSet(UNLOCK_FLAG_KEY, '1', false);
+      await storageDelete(LOCKOUT_KEY, false);
+      enterApp();
+      return;
+    }
+    lockCard.classList.add('shake');
+    setTimeout(function(){ lockCard.classList.remove('shake'); }, 400);
+    keyInput.value = '';
+    unlockBtn.disabled = true;
+
+    var remaining = state.attemptsLeft - 1;
+    if(remaining <= 0){
+      var until = Date.now() + LOCKOUT_MS;
+      state.lockedUntil = until;
+      state.attemptsLeft = 0;
+      await storageSet(LOCKOUT_KEY, JSON.stringify({until:until}), false);
+      startLockoutCountdown();
+    } else {
+      state.attemptsLeft = remaining;
+      keyError.textContent = 'Incorrect key. ' + remaining + (remaining===1?' try':' tries') + ' left.';
+      keyError.classList.remove('hidden');
+      await storageSet(LOCKOUT_KEY, JSON.stringify({attemptsLeft:remaining}), false);
+    }
+  }
+
+  async function checkLockState(){
+    var unlocked = await storageGet(UNLOCK_FLAG_KEY, false);
+    if(unlocked === '1'){
+      enterApp();
+      return;
+    }
+    var lockRaw = await storageGet(LOCKOUT_KEY, false);
+    if(lockRaw){
+      try{
+        var data = JSON.parse(lockRaw);
+        if(data.until && data.until > Date.now()){
+          state.lockedUntil = data.until;
+          state.attemptsLeft = 0;
+          showOnly('lock');
+          startLockoutCountdown();
+          return;
+        } else if(typeof data.attemptsLeft === 'number'){
+          state.attemptsLeft = data.attemptsLeft;
+        }
+      } catch(e){}
+    }
+    showOnly('lock');
+  }
+
+  /* ---------------- SETUP SCREEN ---------------- */
+  var nameAInput = document.getElementById('name-a');
+  var nameBInput = document.getElementById('name-b');
+  var saveConfigBtn = document.getElementById('save-config-btn');
+  var setupClose = document.getElementById('setup-close');
+
+  function validateSetup(){
+    saveConfigBtn.disabled = !(nameAInput.value.trim() && nameBInput.value.trim());
+  }
+  nameAInput.addEventListener('input', validateSetup);
+  nameBInput.addEventListener('input', validateSetup);
+
+  saveConfigBtn.addEventListener('click', async function(){
+    var a = nameAInput.value.trim() || 'You';
+    var b = nameBInput.value.trim() || 'Them';
+    var cfg = {a:a, b:b};
+    await storageSet(CONFIG_KEY, JSON.stringify(cfg), true);
+    state.config = cfg;
+    state.me = null;
+    showPickScreen();
+  });
+
+  setupClose.addEventListener('click', function(){
+    if(state.config) showPickScreen();
+  });
+
+  function showSetupScreen(isEditing){
+    setupClose.classList.toggle('hidden', !isEditing);
+    nameAInput.value = isEditing && state.config ? state.config.a : '';
+    nameBInput.value = isEditing && state.config ? state.config.b : '';
+    validateSetup();
+    showOnly('setup');
+  }
+
+  /* ---------------- IDENTITY PICK SCREEN ---------------- */
+  var pickA = document.getElementById('pick-a');
+  var pickB = document.getElementById('pick-b');
+  var renameLink = document.getElementById('rename-link');
+
+  pickA.addEventListener('click', function(){ state.me = 'a'; enterChat(); });
+  pickB.addEventListener('click', function(){ state.me = 'b'; enterChat(); });
+  renameLink.addEventListener('click', function(){ showSetupScreen(true); });
+
+  function showPickScreen(){
+    pickA.textContent = state.config.a;
+    pickB.textContent = state.config.b;
+    showOnly('pick');
+  }
+
+  /* ---------------- CHAT SCREEN ---------------- */
+  var messagesEl = document.getElementById('messages');
+  var emptyState = document.getElementById('empty-state');
+  var msgInput = document.getElementById('msg-input');
+  var sendBtn = document.getElementById('send-btn');
+  var otherAvatar = document.getElementById('other-avatar');
+  var otherNameEl = document.getElementById('other-name');
+  var menuBtn = document.getElementById('menu-btn');
+  var dropdown = document.getElementById('dropdown');
+  var switchUserBtn = document.getElementById('switch-user-btn');
+  var renameBtn = document.getElementById('rename-btn');
+
+  menuBtn.addEventListener('click', function(e){
+    e.stopPropagation();
+    dropdown.classList.toggle('hidden');
+  });
+  document.addEventListener('click', function(){ dropdown.classList.add('hidden'); });
+
+  switchUserBtn.addEventListener('click', function(){
+    dropdown.classList.add('hidden');
+    state.me = null;
+    stopPolling();
+    showPickScreen();
+  });
+  renameBtn.addEventListener('click', function(){
+    dropdown.classList.add('hidden');
+    stopPolling();
+    showSetupScreen(true);
+  });
+
+  function formatTime(ts){
+    return new Date(ts).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+  }
+  function formatDateLabel(ts){
+    var d = new Date(ts);
+    var today = new Date();
+    var yest = new Date(); yest.setDate(today.getDate()-1);
+    if(d.toDateString() === today.toDateString()) return 'Today';
+    if(d.toDateString() === yest.toDateString()) return 'Yesterday';
+    return d.toLocaleDateString([], {day:'numeric', month:'short', year:'numeric'});
+  }
+  function escapeHtml(str){
+    var div = document.createElement('div');
+    div.textContent = str;
+    return div.innerHTML;
+  }
+
+  function renderMessages(){
+    messagesEl.innerHTML = '';
+    if(state.messages.length === 0){
+      messagesEl.appendChild(emptyState);
+      return;
+    }
+    var lastDate = null;
+    state.messages.forEach(function(m){
+      var label = formatDateLabel(m.ts);
+      if(label !== lastDate){
+        lastDate = label;
+        var chipWrap = document.createElement('div');
+        chipWrap.className = 'date-chip-wrap';
+        var chip = document.createElement('span');
+        chip.className = 'date-chip';
+        chip.textContent = label;
+        chipWrap.appendChild(chip);
+        messagesEl.appendChild(chipWrap);
+      }
+      var mine = m.sender === state.me;
+      var row = document.createElement('div');
+      row.className = 'msg-row ' + (mine ? 'mine' : 'theirs');
+      var bubble = document.createElement('div');
+      bubble.className = 'bubble ' + (mine ? 'mine' : 'theirs');
+      var textSpan = document.createElement('span');
+      textSpan.innerHTML = escapeHtml(m.text);
+      var metaSpan = document.createElement('span');
+      metaSpan.className = 'meta';
+      var tickSvg = '';
+      if(mine){
+        if(m.read){
+          tickSvg = ' <svg class="tick tick-read" viewBox="0 0 24 24" fill="none" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/><polyline points="20 12 11 23 6 18"/></svg>';
+        } else {
+          tickSvg = ' <svg class="tick tick-sent" viewBox="0 0 24 24" fill="none" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>';
+        }
+      }
+      metaSpan.innerHTML = formatTime(m.ts) + tickSvg;
+      bubble.appendChild(textSpan);
+      bubble.appendChild(metaSpan);
+      row.appendChild(bubble);
+      messagesEl.appendChild(row);
+    });
+    messagesEl.scrollTop = messagesEl.scrollHeight;
+  }
+
+  async function refreshMessages(){
+    var raw = await storageGet(STORAGE_KEY, true);
+    if(raw){
+      try{
+        state.messages = JSON.parse(raw);
+        renderMessages();
+        await markIncomingAsRead();
+      } catch(e){}
+    }
+  }
+
+  async function markIncomingAsRead(){
+    if(!state.me || document.getElementById('chat-screen').style.display !== 'flex') return;
+    var hasUnread = state.messages.some(function(m){ return m.sender !== state.me && !m.read; });
+    if(!hasUnread) return;
+    var updated = state.messages.map(function(m){
+      if(m.sender !== state.me && !m.read) return Object.assign({}, m, {read:true});
+      return m;
+    });
+    state.messages = updated;
+    await storageSet(STORAGE_KEY, JSON.stringify(updated), true);
+  }
+
+  function startPolling(){
+    stopPolling();
+    state.pollId = setInterval(refreshMessages, POLL_MS);
+  }
+  function stopPolling(){
+    if(state.pollId){ clearInterval(state.pollId); state.pollId = null; }
+  }
+
+  async function sendMessage(){
+    var text = msgInput.value.trim();
+    if(!text || !state.me) return;
+    msgInput.value = '';
+    var newMsg = {id: Date.now() + '-' + Math.random().toString(36).slice(2,8), sender: state.me, text: text, ts: Date.now(), read: false};
+    var raw = await storageGet(STORAGE_KEY, true);
+    var latest = [];
+    if(raw){ try{ latest = JSON.parse(raw); } catch(e){ latest = []; } }
+    var updated = latest.concat([newMsg]);
+    state.messages = updated;
+    renderMessages();
+    await storageSet(STORAGE_KEY, JSON.stringify(updated), true);
+  }
+
+  sendBtn.addEventListener('click', sendMessage);
+  msgInput.addEventListener('keydown', function(e){
+    if(e.key === 'Enter' && !e.shiftKey){
+      e.preventDefault();
+      sendMessage();
+    }
+  });
+
+  async function enterChat(){
+    var otherName = state.me === 'a' ? state.config.b : state.config.a;
+    otherNameEl.textContent = otherName;
+    otherAvatar.textContent = otherName.charAt(0).toUpperCase();
+    showOnly('chat');
+    await refreshMessages();
+    startPolling();
+  }
+
+  /* ---------------- BOOT SEQUENCE ---------------- */
+  async function enterApp(){
+    var cfgRaw = await storageGet(CONFIG_KEY, true);
+    if(cfgRaw){
+      try{ state.config = JSON.parse(cfgRaw); } catch(e){ state.config = null; }
+    }
+    if(!state.config){
+      showSetupScreen(false);
+    } else {
+      showPickScreen();
+    }
+  }
+
+  showOnly('checking');
+  checkLockState();
+})();
+</script>
+</body>
+</html>
